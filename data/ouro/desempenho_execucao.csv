@@ -1,0 +1,7 @@
+etapa,chamadas,tempo_s,pico_memoria_processo_mb,cpu,nucleos_logicos,ram_total_gb,sistema,python
+Extração (verificação da Bronze),8,0.0,213.0,"Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",4,11.9,Windows 11,3.13.7
+Transformação (Bronze para Prata),16,119.0,213.0,"Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",4,11.9,Windows 11,3.13.7
+Carga da Prata (Parquet),16,1.2,213.0,"Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",4,11.9,Windows 11,3.13.7
+Indicadores municipais (Ouro),1,100.0,213.0,"Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",4,11.9,Windows 11,3.13.7
+Análise estatística (Ouro),1,24.6,213.0,"Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",4,11.9,Windows 11,3.13.7
+Total,1,244.9,213.0,"Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",4,11.9,Windows 11,3.13.7
