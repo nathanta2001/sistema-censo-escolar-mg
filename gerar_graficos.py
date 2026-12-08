@@ -25,6 +25,7 @@ from src.visualizacao import (
     plot_evolucao_ead,
     plot_evolucao_ead_enxuta,
     plot_evolucao_ead_paineis,
+    plot_distribuicao_irec,
 )
 
 
@@ -42,6 +43,10 @@ def main():
 
     print("Gerando gráficos de dispersão...")
     gerar_todas_as_dispersoes(df_indicadores)
+
+    print("\nGerando histograma do I_rec na escala original...")
+    info = plot_distribuicao_irec(df_indicadores, os.path.join(DIR_GRAFICOS, 'distribuicao_i_rec.png'))
+    print(f"I_rec: {info['n']} municípios; {info['n_abaixo']} abaixo e {info['n_acima']} acima da faixa exibida")
 
     print("\nGerando gráfico de evolução de matrículas por região intermediária...")
     serie_regiao = calcular_serie_matriculas_regiao()

@@ -159,6 +159,46 @@ def plot_dispersao_rec_logit(df, coluna_x, rotulo_x, titulo, caminho_saida, eps=
     return {'n_meio': int(meio.sum()), 'n_topo': int(topo.sum()), 'n_base': int(base.sum())}
 
 
+def plot_distribuicao_irec(df, caminho_saida, limite_inf=-300, limite_sup=400, largura=25) -> dict:
+    """Histograma do I_rec na escala original (sem logit), apenas para os
+    municipios com perda. A faixa central [limite_inf, limite_sup] e dividida
+    em classes de `largura` p.p.; os valores fora dela sao somados em duas
+    barras de cauda rotuladas, para que nenhum municipio fique de fora."""
+    valores = df.loc[df['I_rec'].notna(), 'I_rec']
+    abaixo = int((valores < limite_inf).sum())
+    acima = int((valores > limite_sup).sum())
+    centro = valores[(valores >= limite_inf) & (valores <= limite_sup)]
+    bordas = np.arange(limite_inf, limite_sup + largura, largura)
+
+    fig, ax = plt.subplots(figsize=(9, 4.8), dpi=300)
+    ax.hist(centro, bins=bordas, color='#0072B2', edgecolor='white', linewidth=0.8)
+    pos_abaixo = limite_inf - 2 * largura
+    pos_acima = limite_sup + 2 * largura
+    ax.bar([pos_abaixo, pos_acima], [abaixo, acima], width=largura * 1.6, color=COR_SEM_PERDA, edgecolor='white')
+    for x, n, rotulo in [(pos_abaixo, abaixo, f'< {limite_inf}%'), (pos_acima, acima, f'> {limite_sup}%')]:
+        ax.annotate(f'{rotulo}\n{n} mun.', (x, n), xytext=(0, 3), textcoords='offset points',
+                    ha='center', va='bottom', fontsize=8, color='#333333')
+
+    topo = max(abaixo, acima, np.histogram(centro, bins=bordas)[0].max()) * 1.18
+    ax.set_ylim(0, topo)
+    for x, rotulo, lado in [(0, '0%: sem recuperação', 'right'), (100, '100%: recuperação plena', 'left')]:
+        ax.axvline(x, color='#333333', linestyle='--', linewidth=1)
+        deslocamento = -4 if lado == 'right' else 4
+        ax.text(x + deslocamento, topo * 0.97, rotulo, fontsize=8, color='#333333', va='top', ha=lado)
+
+    ax.set_xlim(pos_abaixo - largura, pos_acima + largura)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:.0f}%'))
+    ax.set_xlabel(f'I_rec (%), classes de {largura} p.p.; barras cinza: valores fora da faixa exibida')
+    ax.set_ylabel('Número de municípios')
+    ax.set_title(f'Distribuição do I_rec na escala original\nMunicípios com perda entre 2019 e 2021 (n = {len(valores)})',
+                 fontsize=11)
+    fig.tight_layout()
+    fig.savefig(caminho_saida, bbox_inches='tight')
+    plt.close(fig)
+
+    return {'n': int(len(valores)), 'n_centro': int(len(centro)), 'n_abaixo': abaixo, 'n_acima': acima}
+
+
 def gerar_todas_as_dispersoes(df_indicadores, diretorio_saida=DIR_GRAFICOS):
     os.makedirs(diretorio_saida, exist_ok=True)
     caminhos = []
