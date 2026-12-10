@@ -159,6 +159,46 @@ def plot_dispersao_rec_logit(df, coluna_x, rotulo_x, titulo, caminho_saida, eps=
     return {'n_meio': int(meio.sum()), 'n_topo': int(topo.sum()), 'n_base': int(base.sum())}
 
 
+def plot_distribuicao_irec(df, caminho_saida, limite_inf=-300, limite_sup=400, largura=25) -> dict:
+    """Histograma do I_rec na escala original (sem logit), apenas para os
+    municipios com perda. A faixa central [limite_inf, limite_sup] e dividida
+    em classes de `largura` p.p.; os valores fora dela sao somados em duas
+    barras de cauda rotuladas, para que nenhum municipio fique de fora."""
+    valores = df.loc[df['I_rec'].notna(), 'I_rec']
+    abaixo = int((valores < limite_inf).sum())
+    acima = int((valores > limite_sup).sum())
+    centro = valores[(valores >= limite_inf) & (valores <= limite_sup)]
+    bordas = np.arange(limite_inf, limite_sup + largura, largura)
+
+    fig, ax = plt.subplots(figsize=(9, 4.8), dpi=300)
+    ax.hist(centro, bins=bordas, color='#0072B2', edgecolor='white', linewidth=0.8)
+    pos_abaixo = limite_inf - 2 * largura
+    pos_acima = limite_sup + 2 * largura
+    ax.bar([pos_abaixo, pos_acima], [abaixo, acima], width=largura * 1.6, color=COR_SEM_PERDA, edgecolor='white')
+    for x, n, rotulo in [(pos_abaixo, abaixo, f'< {limite_inf}%'), (pos_acima, acima, f'> {limite_sup}%')]:
+        ax.annotate(f'{rotulo}\n{n} mun.', (x, n), xytext=(0, 3), textcoords='offset points',
+                    ha='center', va='bottom', fontsize=8, color='#333333')
+
+    topo = max(abaixo, acima, np.histogram(centro, bins=bordas)[0].max()) * 1.18
+    ax.set_ylim(0, topo)
+    for x, rotulo, lado in [(0, '0%: sem recuperação', 'right'), (100, '100%: recuperação plena', 'left')]:
+        ax.axvline(x, color='#333333', linestyle='--', linewidth=1)
+        deslocamento = -4 if lado == 'right' else 4
+        ax.text(x + deslocamento, topo * 0.97, rotulo, fontsize=8, color='#333333', va='top', ha=lado)
+
+    ax.set_xlim(pos_abaixo - largura, pos_acima + largura)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:.0f}%'))
+    ax.set_xlabel(f'I_rec (%), classes de {largura} p.p.; barras cinza: valores fora da faixa exibida')
+    ax.set_ylabel('Número de municípios')
+    ax.set_title(f'Distribuição do I_rec na escala original\nMunicípios com perda entre 2019 e 2021 (n = {len(valores)})',
+                 fontsize=11)
+    fig.tight_layout()
+    fig.savefig(caminho_saida, bbox_inches='tight')
+    plt.close(fig)
+
+    return {'n': int(len(valores)), 'n_centro': int(len(centro)), 'n_abaixo': abaixo, 'n_acima': acima}
+
+
 def gerar_todas_as_dispersoes(df_indicadores, diretorio_saida=DIR_GRAFICOS):
     os.makedirs(diretorio_saida, exist_ok=True)
     caminhos = []
@@ -529,3 +569,42 @@ def resumo_sem_perda_por_regiao(df_indicadores: pd.DataFrame) -> pd.DataFrame:
     )
     resumo['pct_sem_perda'] = resumo['n_sem_perda'] / resumo['n_municipios'] * 100
     return resumo
+
+def plot_dispersao_postos_socioeconomico(base: pd.DataFrame, caminho_saida: str) -> dict:
+    """Analise complementar (src/socioeconomico.py): dois paineis de dispersao
+    em postos percentuais, apenas municipios com perda. (a) INSE 2019 x I_rec;
+    (b) variacao % da populacao de 4 a 17 anos (2021-2024) x I_rec. Postos
+    porque a associacao e medida por Spearman e o I_rec tem caudas longas.
+    Linha: tendencia LOWESS."""
+    paineis = [
+        ('inse_2019', '(a) INSE 2019', 'INSE 2019 (posto percentual)'),
+        ('var_pop_4_17_2021_2024', '(b) Variação da população de 4 a 17 anos',
+         'Variação % da pop. 4-17 anos, 2021-2024 (posto percentual)'),
+    ]
+    com_perda = base[base['teve_perda'].astype(bool)]
+    fig, eixos = plt.subplots(1, 2, figsize=(10, 4.4), dpi=300, sharey=True)
+    info = {}
+    for ax, (col, titulo, rotulo_x) in zip(eixos, paineis):
+        d = com_perda[[col, 'I_rec']].dropna()
+        px = d[col].rank(pct=True) * 100
+        py = d['I_rec'].rank(pct=True) * 100
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)
+            sns.regplot(x=px, y=py, ax=ax, lowess=True,
+                        scatter_kws={'alpha': 0.35, 's': 14, 'color': '#2c6e91'},
+                        line_kws={'color': '#c0392b', 'linewidth': 2})
+        rho = float(d[col].corr(d['I_rec'], method='spearman'))
+        ax.text(0.03, 0.97, f'n = {len(d)}\nρ de Spearman = {rho:+.2f}'.replace('.', ','),
+                transform=ax.transAxes, va='top', fontsize=9,
+                bbox={'facecolor': 'white', 'edgecolor': '#cccccc', 'boxstyle': 'round,pad=0.3'})
+        ax.set_xlim(0, 100)
+        ax.set_ylim(0, 100)
+        ax.set_xlabel(rotulo_x)
+        ax.set_title(titulo, fontsize=10)
+        info[col] = {'n': len(d), 'rho': rho}
+    eixos[0].set_ylabel('I_rec (posto percentual)')
+    eixos[1].set_ylabel('')
+    fig.tight_layout()
+    fig.savefig(caminho_saida, bbox_inches='tight')
+    plt.close(fig)
+    return info

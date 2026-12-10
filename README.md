@@ -33,7 +33,8 @@ O projeto segue a separação em camadas Medalhão:
 │   ├── bronze/     # Microdados brutos baixados do Inep (CSVs compactados)
 │   ├── prata/      # Dados filtrados para MG, limpos, tratados e convertidos para Parquet
 │   ├── ouro/       # Bases analíticas consolidadas por município/região e matrizes estatísticas
-│   └── externos/   # Questionário COVID-19 (XLSX) e Shapefile IBGE das Regiões Intermediárias
+│   └── externos/   # Questionário COVID-19 (XLSX), Shapefile IBGE das Regiões Intermediárias,
+│                   # INSE 2019 (XLSX) e população residente por idade (populacao_residente/)
 ```
 
 * **`src/extract.py`**: Download automatizado com suporte a retomada (`HTTP Range`) dos microdados do Inep (2017–2024).
@@ -42,9 +43,10 @@ O projeto segue a separação em camadas Medalhão:
 * **`src/pesquisa_pandemia.py`**: Ingestão da Pesquisa de Resposta Educacional à Pandemia do Inep para cálculo do I_ERE.
 * **`src/stats.py`**: Testes de normalidade, correlações (Pearson/Spearman com bootstrap de 1.000 reamostras, seed 42, e correção de Bonferroni, α* = 0,005), regressões OLS e logit truncado (ε = 10⁻⁴) do I<sub>rec</sub>, robustez de ε, regressão logística de recuperação plena (I<sub>rec</sub> ≥ 100), controle por porte (log M2019) e descrição dos grupos com e sem perda. Toda análise do I<sub>rec</sub> usa apenas `teve_perda == True`.
 * **`src/sensibilidade.py`**: Robustez do I<sub>rec</sub> a perdas pequenas: filtro pela perda real (M2019 − M2021) ≥ corte, com cortes de 20, 50, 100 e 200 matrículas, e critério alternativo por M2019.
+* **`src/socioeconomico.py`**: Análise complementar e exploratória: INSE 2019 por município (Inep) e população de 4 a 17 anos (estimativas RIPSA/Ministério da Saúde, lidas de `.dbf` por leitor próprio). Leitura tolerante a arquivo ausente; grava apenas saídas novas `socioeconomico_*`, sem alterar indicadores.
 * **`src/visualizacao.py`**: Geração de mapas coropléticos regionais (I<sub>rec</sub>: mediana dos municípios com perda; mapa próprio, em cinza, da proporção de municípios sem perda) e gráficos de dispersão/LOWESS.
-* **`Dashboard.py`**: Interface web analítica construída em Streamlit.
-* **`tests/`**: Testes automatizados (pytest) do I<sub>rec</sub>, de `teve_perda` e do filtro de sensibilidade.
+* **`Dashboard.py`**: Interface web analítica construída em Streamlit. A aba "Análise complementar" mostra as correlações com o INSE 2019 e com a variação da população de 4 a 17 anos, a tabela exploratória de parciais do I<sub>rec</sub> e as dispersões em postos (lê os arquivos `socioeconomico_*`; se ausentes, exibe um aviso e as demais abas seguem funcionando).
+* **`tests/`**: Testes automatizados (pytest) do I<sub>rec</sub>, de `teve_perda`, do filtro de sensibilidade e da análise complementar (leitor `.dbf`, faixas etárias, arquivo ausente, junção e sinal das correlações).
 * **`scripts/`**: Scripts de documentação da base: `listar_variaveis.py` (tabela das variáveis selecionadas) e `contar_base_por_ano.py` (registros e colunas por ano, da Bronze à Prata).
 * **`docs/`**: Saídas desses scripts: `variaveis_utilizadas.csv` e `contagem_base_por_ano.csv`.
 
@@ -60,6 +62,7 @@ O projeto segue a separação em camadas Medalhão:
 | `sensibilidade_i_rec_{descritiva,correlacoes}_{perda,m2019}` | Análise de sensibilidade do I<sub>rec</sub> |
 | `i_ead_spearman_variantes`, `sensibilidade_i_ere_escolas` | I<sub>EAD</sub> contínuo, binário e só entre I<sub>EAD</sub> > 0; I<sub>ERE</sub> excluindo municípios com ≤ 2 escolas |
 | `serie_matriculas_regiao`, `serie_matriculas_dependencia` | Séries anuais de matrículas (2017–2024) por região intermediária e por município e dependência administrativa |
+| `socioeconomico_{municipios,correlacoes,parciais,regioes,estado,sem_inse}` | Análise complementar (exploratória): INSE 2019 e população de 4 a 17 anos por município, correlações de Spearman, parciais do I<sub>rec</sub>, medianas regionais, totais estaduais e municípios sem INSE |
 
 ---
 
@@ -121,7 +124,16 @@ python analise_sensibilidade.py
 
 # Gráficos e mapas (data/ouro/graficos/)
 python gerar_graficos.py
+
+# Análise complementar: INSE 2019 e população em idade escolar
+# (requer main.py e gerar_graficos.py já executados)
+python analise_socioeconomica.py
 ```
+
+Fontes externas da análise complementar (já incluídas em `data/externos/`, nos formatos originais):
+* `INSE_2019_MUNICIPIOS.xlsx`: https://download.inep.gov.br/informacoes_estatisticas/indicadores_educacionais/2019/nivel_socioeconomico/INSE_2019_MUNICIPIOS.xlsx
+* `populacao_residente/POPSBR17.zip`, `POPSBR19.zip`, `POPSBR21.zip`, `POPSBR24.zip`: ftp://ftp.datasus.gov.br/dissemin/publicos/IBGE/POPSVS/
+* `populacao_residente/NT-POPULACAO-RESIDENTE-2000-2024.pdf`: ftp://ftp.datasus.gov.br/dissemin/publicos/IBGE/doc/
 
 ### 5. Testes
 ```bash
