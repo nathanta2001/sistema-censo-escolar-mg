@@ -45,7 +45,7 @@ O projeto segue a separação em camadas Medalhão:
 * **`src/sensibilidade.py`**: Robustez do I<sub>rec</sub> a perdas pequenas: filtro pela perda real (M2019 − M2021) ≥ corte, com cortes de 20, 50, 100 e 200 matrículas, e critério alternativo por M2019.
 * **`src/socioeconomico.py`**: Análise complementar e exploratória: INSE 2019 por município (Inep) e população de 4 a 17 anos (estimativas RIPSA/Ministério da Saúde, lidas de `.dbf` por leitor próprio). Leitura tolerante a arquivo ausente; grava apenas saídas novas `socioeconomico_*`, sem alterar indicadores.
 * **`src/visualizacao.py`**: Geração de mapas coropléticos regionais (I<sub>rec</sub>: mediana dos municípios com perda; mapa próprio, em cinza, da proporção de municípios sem perda) e gráficos de dispersão/LOWESS.
-* **`Dashboard.py`**: Interface web analítica construída em Streamlit.
+* **`Dashboard.py`**: Interface web analítica construída em Streamlit. A aba "Análise complementar" mostra as correlações com o INSE 2019 e com a variação da população de 4 a 17 anos, a tabela exploratória de parciais do I<sub>rec</sub> e as dispersões em postos (lê os arquivos `socioeconomico_*`; se ausentes, exibe um aviso e as demais abas seguem funcionando).
 * **`tests/`**: Testes automatizados (pytest) do I<sub>rec</sub>, de `teve_perda`, do filtro de sensibilidade e da análise complementar (leitor `.dbf`, faixas etárias, arquivo ausente, junção e sinal das correlações).
 * **`scripts/`**: Scripts de documentação da base: `listar_variaveis.py` (tabela das variáveis selecionadas) e `contar_base_por_ano.py` (registros e colunas por ano, da Bronze à Prata).
 * **`docs/`**: Saídas desses scripts: `variaveis_utilizadas.csv` e `contagem_base_por_ano.csv`.

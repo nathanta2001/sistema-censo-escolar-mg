@@ -127,8 +127,8 @@ geojson = carregar_geojson()
 
 regioes_disponiveis = sorted(indicadores['nome_regiao_interm'].dropna().unique())
 
-aba1, aba2, aba3, aba4 = st.tabs(
-    ["Visão Geral Municipal", "Evolução Temporal", "Achados Estatísticos", "Mapas"]
+aba1, aba2, aba3, aba4, aba5 = st.tabs(
+    ["Visão Geral Municipal", "Evolução Temporal", "Achados Estatísticos", "Mapas", "Análise complementar"]
 )
 
 # ---------------------------------------------------------------------------
@@ -405,3 +405,117 @@ with aba4:
                 "região aparecem ao passar o mouse e na opção "
                 f"“{OPCAO_SEM_PERDA}”, em escala de cinza."
             )
+
+# ---------------------------------------------------------------------------
+# Aba 5 — Análise complementar (INSE 2019 e população em idade escolar)
+# Lê apenas as saídas socioeconomico_* (analise_socioeconomica.py). Se elas
+# não existirem, mostra um aviso e o restante do painel continua funcionando.
+# ---------------------------------------------------------------------------
+ARQUIVOS_SOCIO = {
+    'correlacoes': 'socioeconomico_correlacoes.parquet',
+    'parciais': 'socioeconomico_parciais.parquet',
+    'municipios': 'socioeconomico_municipios.parquet',
+}
+
+
+@st.cache_data
+def carregar_socioeconomico(assinatura):
+    faltando = [a for a in ARQUIVOS_SOCIO.values() if not os.path.exists(os.path.join(OURO_DIR, a))]
+    if faltando:
+        return None, faltando
+    return {n: pd.read_parquet(os.path.join(OURO_DIR, a)) for n, a in ARQUIVOS_SOCIO.items()}, []
+
+
+def assinatura_socio():
+    return tuple(
+        os.path.getmtime(os.path.join(OURO_DIR, a)) if os.path.exists(os.path.join(OURO_DIR, a)) else 0.0
+        for a in ARQUIVOS_SOCIO.values()
+    )
+
+
+ROTULOS_PREDITORES = {
+    'ICT_2024': 'ICT 2024',
+    'pct_urbana_2024': '% de escolas urbanas 2024',
+    'pct_estadual_2024': '% de escolas estaduais 2024',
+    'pct_banda_2024': '% de escolas com banda larga 2024',
+}
+
+with aba5:
+    st.markdown(
+        "Análise **complementar e exploratória**, que não altera os indicadores nem os resultados "
+        "das demais abas (Apêndice D do TCC). Compara o $I_{imp}$ e o $I_{rec}$ com o nível "
+        "socioeconômico (INSE 2019, Inep) e com a variação da população de 4 a 17 anos "
+        "(estimativas do Ministério da Saúde/DATASUS). As relações são **associativas**, entre "
+        "municípios, e não permitem inferência causal. A população é estimada e suavizada entre "
+        "censos, e o valor de 2024 é uma extrapolação."
+    )
+    socio, faltando_socio = carregar_socioeconomico(assinatura_socio())
+    if socio is None:
+        st.warning(
+            "Arquivos da análise complementar não encontrados em "
+            f"`{OURO_DIR}`: {', '.join(faltando_socio)}. Rode `python analise_socioeconomica.py`."
+        )
+    else:
+        st.subheader("Correlações de Spearman (Tabela 21 do Apêndice D)")
+        cor = socio['correlacoes']
+        tabela_cor = pd.DataFrame({
+            'Par': cor['par'],
+            'n': cor['n'],
+            'ρ': cor['rho'].round(3),
+            'IC 95%': [f"[{a:.3f}; {b:.3f}]" for a, b in zip(cor['ic_95_inferior'], cor['ic_95_superior'])],
+            'p': cor['p_valor'].map(lambda p: f"{p:.2e}" if p < 0.001 else f"{p:.3f}"),
+            'Verificação (fora da família)': ~cor['familia_bonferroni'].astype(bool),
+        })
+        st.dataframe(tabela_cor, width='stretch', hide_index=True)
+        st.caption("Limiar de Bonferroni do apêndice: p < 0,05/18 ≈ 0,0028. "
+                   "As linhas de verificação usam a faixa de 0 a 14 anos.")
+
+        st.subheader("Correlações parciais do I_rec — exploratório (Tabela 22 do Apêndice D)")
+        par = socio['parciais']
+        if par.empty:
+            st.info("Tabela de parciais indisponível.")
+        else:
+            def _celula(r, p):
+                return f"{r:.3f} (p = {p:.2e})" if p < 0.001 else f"{r:.3f} (p = {p:.3f})"
+
+            tabela_par = pd.DataFrame({
+                'Preditor': par['preditor'].map(ROTULOS_PREDITORES).fillna(par['preditor']),
+                'Sem controle': [_celula(r, p) for r, p in zip(par['rho_sem_controle'], par['p_sem_controle'])],
+            })
+            for i in (1, 2, 3):
+                tabela_par[par[f'controle_{i}'].iloc[0]] = [
+                    _celula(r, p) for r, p in zip(par[f'rho_parcial_{i}'], par[f'p_{i}'])
+                ]
+            st.dataframe(tabela_par, width='stretch', hide_index=True)
+            st.caption(
+                f"Exploratório: não substitui o modelo múltiplo, que segue como trabalho futuro. "
+                f"Amostra comum de {int(par['n'].iloc[0])} municípios com perda; porte = matrículas de 2019."
+            )
+
+        st.subheader("Dispersões em postos percentuais (municípios com perda)")
+        base = socio['municipios'].merge(
+            indicadores[['cod_municipio', 'I_rec', 'teve_perda']], on='cod_municipio', how='left'
+        )
+        base = base[base['teve_perda'].astype(bool)]
+        col_a, col_b = st.columns(2)
+        for coluna_st, col_x, titulo, rotulo_x in [
+            (col_a, 'inse_2019', '(a) INSE 2019', 'INSE 2019 (posto percentual)'),
+            (col_b, 'var_pop_4_17_2021_2024', '(b) Variação da população de 4 a 17 anos',
+             'Variação da pop. 4-17, 2021-2024 (posto percentual)'),
+        ]:
+            with coluna_st:
+                if col_x not in base.columns:
+                    st.info(f"Coluna '{col_x}' indisponível.")
+                    continue
+                d = base[[col_x, 'I_rec', 'nome_municipio']].dropna()
+                d = d.assign(x=d[col_x].rank(pct=True) * 100, y=d['I_rec'].rank(pct=True) * 100)
+                rho = d[col_x].corr(d['I_rec'], method='spearman')
+                fig = px.scatter(
+                    d, x='x', y='y', opacity=0.45, trendline='lowess', hover_name='nome_municipio',
+                    labels={'x': rotulo_x, 'y': 'I_rec (posto percentual)'},
+                    title=f"{titulo} — n = {len(d)}, ρ = {rho:.2f}",
+                )
+                fig.update_traces(marker={'color': '#2c6e91'}, selector={'mode': 'markers'})
+                fig.update_traces(line={'color': '#c0392b', 'width': 3}, selector={'mode': 'lines'})
+                fig.update_layout(xaxis_range=[0, 100], yaxis_range=[0, 100])
+                st.plotly_chart(fig, width='stretch')
